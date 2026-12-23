@@ -243,7 +243,7 @@ def worker(link):
                         next_try = time.time() + 1800
                     st["testing"] = False
                     last_wall = time.time()
-                speed_now[lid].clear()
+        speed_now[lid].clear()
         speed_now[lid].wait(max(1, INTERVAL - (time.time() - t0)))
 
 

@@ -2,7 +2,7 @@
 
 Rodar na raiz do repositório: /usr/bin/python3 -m unittest discover tests
 """
-import json, os, sys, tempfile, time, unittest
+import json, os, sys, tempfile, threading, time, unittest
 
 TMP = tempfile.TemporaryDirectory()
 os.environ["MONITOR_DB"] = os.path.join(TMP.name, "teste.sqlite")
@@ -135,6 +135,34 @@ class Velocidade(Base):
     def test_download_e_upload_falham_separados(self):
         self.curl = "0 0.2"
         self.assertEqual(m.speed_test("en8", VIVO), (None, 150.0, FAILED, None))
+
+    def test_botao_com_a_medicao_pausada_nao_repete_sem_intervalo(self):
+        calls, stop, wake = [], threading.Event(), m.speed_now["claro"]
+
+        def no_iface():
+            if stop.is_set():
+                raise SystemExit  # encerra só a thread do teste
+            calls.append(1)
+            return None, False
+
+        thread = threading.Thread(target=m.worker, args=(CLARO,), daemon=True)
+
+        def finish():
+            stop.set()
+            while thread.is_alive():
+                wake.set()
+                thread.join(0.05)
+            wake.clear()
+
+        self.addCleanup(m.state["claro"].update, dict(m.state["claro"]))
+        self.addCleanup(setattr, m, "find_iface", m.find_iface)
+        self.addCleanup(finish)  # roda primeiro, antes de restaurar find_iface
+        m.find_iface = no_iface
+        wake.set()
+        thread.start()
+        time.sleep(0.5)
+        self.assertTrue(calls)
+        self.assertLessEqual(len(calls), 2)
 
 
 class Relatorio(Base):
