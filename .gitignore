@@ -1,0 +1,7 @@
+# Histórico e registros ficam em ~/Library/Application Support/monitor-internet
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.log
+__pycache__/
+.DS_Store

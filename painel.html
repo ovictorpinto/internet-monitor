@@ -1,0 +1,89 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Claro e Vivo</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f6f5;--s:#fff;--t:#191919;--t2:#666;--g:#e6e6e4;--claro:#257de0;--vivo:#f47230;--bad:#dc3c3d;--good:#0aac23}
+@media(prefers-color-scheme:dark){:root{--bg:#111;--s:#191919;--t:#efefef;--t2:#9c9c9c;--g:#333;--claro:#338ced;--vivo:#e76624}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.45 system-ui}
+main{max-width:1000px;margin:auto;padding:28px 20px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:18px}h1{font-size:22px;margin:0 auto 0 0}
+select,button{font:inherit;color:inherit;background:var(--s);border:1px solid var(--g);border-radius:7px;padding:6px 10px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+section,.card{background:var(--s);border:1px solid var(--g);border-radius:10px;padding:16px 18px}section{margin-top:14px}
+h2{font-size:15px;margin:0 0 8px}.top{display:flex;align-items:center;gap:8px;font-weight:600}
+.use{font-size:12px;font-weight:600;border:1px solid var(--t2);border-radius:99px;padding:1px 9px}
+.strip{position:relative;height:28px;background:var(--g);border-radius:4px;overflow:hidden;margin:12px 0 6px}.strip i{position:absolute;top:0;bottom:0;min-width:2px}
+.axis{display:flex;justify-content:space-between;color:var(--t2);font-size:12px;margin-bottom:14px}.share{display:flex;flex-wrap:wrap;gap:6px 26px}.share span{display:flex;gap:7px;align-items:center}
+.key{width:14px;height:3px;border-radius:2px;display:inline-block;flex:none}.st{margin-left:auto;font-weight:500}
+.big{font-size:36px;font-weight:600;margin-top:8px}.sub,.mut{color:var(--t2);font-size:13px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 0}dt{color:var(--t2);font-size:13px}dd{margin:0;font-weight:600}
+.leg{display:flex;gap:16px;font-size:13px;color:var(--t2)}.leg span{display:flex;gap:6px;align-items:center}
+svg{display:block;width:100%;height:210px;outline-offset:3px}svg text{fill:var(--t2);font-size:11px}
+.plot{position:relative}.tip{position:absolute;top:6px;pointer-events:none;background:var(--s);border:1px solid var(--g);border-radius:7px;padding:7px 10px;font-size:13px;white-space:nowrap;display:none}
+.tip div{display:flex;gap:7px;align-items:center}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:6px 12px 6px 0;border-bottom:1px solid var(--g)}th{color:var(--t2);font-weight:500}
+</style>
+<main><header><h1>Claro e Vivo</h1>
+<select id="h" aria-label="Período"><option value="24">Últimas 24 horas</option><option value="168">Últimos 7 dias</option><option value="720">Últimos 30 dias</option><option value="2160">Últimos 90 dias</option></select>
+<button id="b">Medir velocidade agora</button></header>
+<div class="two" id="cards"></div>
+<section><h2>Internet em uso</h2><div id="uso"></div><div class="scroll" id="sw"></div></section>
+<section><h2>Latência (ms)</h2><div class="leg"></div><div class="plot" id="lat"></div></section>
+<section><h2>Download (Mb/s)</h2><div class="leg"></div><div class="plot" id="spd"></div></section>
+<section><h2>Quedas</h2><div class="scroll" id="out"></div></section>
+<section><h2>Testes de velocidade</h2><div class="scroll" id="tab"></div></section>
+<p class="mut" id="msg"></p></main>
+<script>
+const $=i=>document.getElementById(i),col=i=>`var(--${i})`;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const n=(v,d=0,u='')=>v==null?'–':v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})+u;
+const why={desviada:'O ER605 mandou o tráfego pela outra linha',modem:'O modem não respondeu',internet:'Modem ligado, sem internet'};
+const when=t=>new Date(t*1000).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const key=l=>{const k=el('i','key');k.style.background=col(l.id);return k};
+function dur(s){const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.floor(m/60)+' h '+m%60+' min'}
+function card(l,D){const c=el('div','card'),t=el('div','top');t.append(key(l),el('span','',l.name));if(D.in_use==l.id)t.append(el('span','use','em uso agora'));
+ const icon={'no ar':'●','fora do ar':'✕'}[l.status]||'○',s=el('span','st',`${icon} ${l.testing?'medindo velocidade':l.status}`);
+ s.style.color=icon=='●'?'var(--good)':icon=='✕'?'var(--bad)':'var(--t2)';t.append(s);
+ c.append(t,el('div','big',n(l.uptime,2,'%')),el('div','sub',`de uptime, medido em ${n(l.coverage,l.coverage<10?1:0)}% do período`));
+ const d=el('dl');for(const[a,b]of[['Download médio',l.down==null&&l.note||n(l.down,0,' Mb/s')],['Upload médio',l.up==null&&l.note_up||n(l.up,0,' Mb/s')],['Latência média',n(l.ms,0,' ms')],['Perda de pacotes',n(l.loss,2,'%')]]){const x=el('div');x.append(el('dt','',a),el('dd','',b));d.append(x)}
+ c.append(d);return c}
+function timeline(box,D){box.replaceChildren();if(!D.segments.length)return box.append(el('div','mut','Ainda sem registro.'));
+ const by=i=>D.links.find(l=>l.id==i),tot=D.now-D.start,sh=el('div','share'),st=el('div','strip'),ax=el('div','axis');
+ D.links.forEach(l=>{const s=el('span');s.append(key(l),el('b','',n(D.share[l.id],1,'%')),el('span','mut',l.name));sh.append(s)});sh.append(el('span','mut','do tempo medido'));
+ D.segments.forEach(([a,b,i])=>{const s=el('i');b=Math.min(b,D.now);s.style.left=(a-D.start)/tot*100+'%';s.style.width=(b-a)/tot*100+'%';s.style.background=col(i);s.title=`${by(i).name}: ${when(a)} a ${when(b)} (${dur(b-a)})`;st.append(s)});
+ st.setAttribute('role','img');st.setAttribute('aria-label','Linha do tempo da internet em uso');
+ for(let i=0;i<=4;i++)ax.append(el('span','',when(D.start+tot*i/4)));
+ box.append(sh,st,ax,el('div','mut','Cinza: sem medição.'))}
+function table(box,head,rows,empty){box.replaceChildren();if(!rows.length)return box.append(el('div','mut',empty));
+ const t=el('table'),h=el('tr');head.forEach(x=>h.append(el('th','',x)));t.append(h);
+ rows.forEach(r=>{const tr=el('tr');r.forEach(x=>tr.append(el('td','',x)));t.append(tr)});box.append(t)}
+function chart(box,data,D,opt){const W=960,H=210,L=44,R=12,T=12,B=26,NS='http://www.w3.org/2000/svg';box.replaceChildren();
+ const all=data.flatMap(d=>d.p.filter(p=>p[1]!=null));if(!all.length)return box.append(el('div','mut',opt.empty));
+ const mk=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.append(e);return e};
+ const raw=Math.max(...all.map(p=>p[1]))*1.1||1,pw=10**Math.floor(Math.log10(raw/4)),step=[1,2,2.5,5,10].map(x=>x*pw).find(x=>x*4>=raw),max=step*4;
+ const X=t=>L+(t-D.start)/(D.now-D.start)*(W-L-R),Y=v=>H-B-v/max*(H-T-B);
+ const s=mk('svg',{viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:'none',role:'img',tabindex:0,'aria-label':opt.label},box);
+ for(let i=0;i<=4;i++){mk('line',{x1:L,x2:W-R,y1:Y(i*step),y2:Y(i*step),stroke:'var(--g)'},s);mk('text',{x:L-8,y:Y(i*step)+4,'text-anchor':'end'},s).textContent=n(i*step,step<1?1:0)}
+ for(let i=0;i<=4;i++){const t=D.start+(D.now-D.start)*i/4;mk('text',{x:X(t),y:H-6,'text-anchor':i==0?'start':i==4?'end':'middle'},s).textContent=D.now-D.start<=90000?new Date(t*1000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):new Date(t*1000).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}
+ data.forEach(d=>{let path='',prev=null;d.p.forEach(p=>{if(p[1]==null){prev=null;return}path+=(prev==null||p[0]-prev>opt.gap?'M':'L')+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1);prev=p[0]});
+  mk('path',{d:path,fill:'none',stroke:col(d.l.id),'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round','vector-effect':'non-scaling-stroke'},s);
+  if(opt.dots)d.p.forEach(p=>p[1]!=null&&mk('circle',{cx:X(p[0]),cy:Y(p[1]),r:4,fill:col(d.l.id),stroke:'var(--s)','stroke-width':2},s))});
+ const cross=mk('line',{y1:T,y2:H-B,stroke:'var(--t2)',visibility:'hidden'},s),tip=el('div','tip');box.append(tip);
+ const times=[...new Set(all.map(p=>p[0]))].sort((a,b)=>a-b);let at=times.length-1;
+ const show=i=>{at=Math.max(0,Math.min(times.length-1,i));const t=times[at],x=X(t);cross.setAttribute('x1',x);cross.setAttribute('x2',x);cross.setAttribute('visibility','visible');
+  tip.replaceChildren(el('div','mut',when(t)));data.forEach(d=>{const c=d.p.filter(p=>p[1]!=null&&Math.abs(p[0]-t)<=opt.near).sort((a,b)=>Math.abs(a[0]-t)-Math.abs(b[0]-t))[0],r=el('div');r.append(key(d.l),el('b','',c?n(c[1],0,opt.unit):'sem medição'),el('span','mut',d.l.name));tip.append(r)});
+  tip.style.display='block';const f=x/W;tip.style.left=f*100+'%';tip.style.transform=f>.6?'translateX(calc(-100% - 10px))':'translateX(10px)'};
+ const hide=()=>{tip.style.display='none';cross.setAttribute('visibility','hidden')};
+ s.onpointermove=e=>{const r=s.getBoundingClientRect(),t=D.start+((e.clientX-r.left)/r.width*W-L)/(W-L-R)*(D.now-D.start);let b=0;times.forEach((v,i)=>{if(Math.abs(v-t)<Math.abs(times[b]-t))b=i});show(b)};
+ s.onpointerleave=hide;s.onblur=hide;s.onfocus=()=>show(at);s.onkeydown=e=>{if(e.key=='ArrowLeft')show(at-1);if(e.key=='ArrowRight')show(at+1)}}
+async function load(){try{const D=await(await fetch('/api?h='+$('h').value)).json();
+ $('cards').replaceChildren(...D.links.map(l=>card(l,D)));
+ document.querySelectorAll('.leg').forEach(g=>g.replaceChildren(...D.links.map(l=>{const s=el('span');s.append(key(l),l.name);return s})));
+ timeline($('uso'),D);table($('sw'),['Troca percebida em','O ER605 passou a usar'],D.switches.map(s=>[when(s[0]),D.links.find(l=>l.id==s[1]).name]),'Nenhuma troca de linha no período.');
+ chart($('lat'),D.links.map(l=>({l,p:l.series})),D,{gap:D.bucket*2.5,near:D.bucket*.6,unit:' ms',label:'Latência ao longo do tempo',empty:'Ainda sem medições.'});
+ chart($('spd'),D.links.map(l=>({l,p:l.speeds.map(s=>[s[0],s[1]])})),D,{gap:46800,near:1800,unit:' Mb/s',dots:$('h').value<=168,label:'Download ao longo do tempo',empty:'Ainda sem testes de velocidade.'});
+ table($('out'),['Internet','Início','Duração','O que houve'],D.links.flatMap(l=>l.outages.map(o=>[o.start,l.name,when(o.start),dur(o.end-o.start),why[o.cause]||''])).sort((a,b)=>b[0]-a[0]).map(r=>r.slice(1)),'Nenhuma queda registrada no período.');
+ table($('tab'),['Internet','Quando','Download','Upload'],D.links.flatMap(l=>l.speeds.map(s=>[s[0],l.name,when(s[0]),n(s[1],0,' Mb/s'),n(s[2],0,' Mb/s')])).sort((a,b)=>b[0]-a[0]).slice(0,40).map(r=>r.slice(1)),'Nenhum teste ainda.');
+ $('msg').textContent='O uptime conta só o tempo em que o Mac estava acordado e na rede de casa. Falhas do próprio Mac, do Twibi ou do ER605 não contam como queda. A velocidade da Vivo usa duas rotas fixas no ER605.'}catch(e){$('msg').textContent='O monitor não está respondendo. Os números acima podem estar desatualizados.'}}
+$('h').onchange=load;$('b').onclick=async()=>{$('b').disabled=true;await fetch('/testar',{method:'POST',headers:{'X-Monitor':'1'}}).catch(()=>{});setTimeout(()=>{$('b').disabled=false;load()},8000)};
+load();setInterval(load,30000);
+</script></html>
