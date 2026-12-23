@@ -72,9 +72,16 @@ Para levar o histórico a outro Mac, pare o serviço nos dois, copie `dados.sqli
 | no ar / fora do ar | A linha responde ou não |
 | sem medição | O Mac está fora da rede de casa |
 | falha local | Nem o ER605 respondeu; não conta como queda |
+| VPN ligada, medição pausada | A VPN bloqueou a medição; não conta como queda |
 | caminho incerto | Há internet, mas nenhum modem apareceu no caminho; não conta |
 
 O uptime só considera o tempo em que o Mac estava acordado e em casa. O painel mostra essa cobertura.
+
+### Com uma VPN ligada
+
+Se a VPN levar todo o tráfego do Mac, o monitor procura uma interface de casa que ainda tenha saída própria para a internet, primeiro o cabo e depois o Wi-Fi. Se achar, continua medindo latência, quedas e a linha em uso por ela. Pelo Wi-Fi, a latência fica um pouco maior. Se não achar, pausa e não registra queda.
+
+Os testes de velocidade esperam a VPN desligar. Uma VPN que só leva alguns destinos não muda nada.
 
 ### Consumo de dados
 
@@ -109,4 +116,5 @@ Os testes simulam a rede, então não consomem dados.
 
 - Só funciona em macOS: usa `networkQuality`, `ipconfig` e opções do `ping` e do `traceroute` próprias dele.
 - A detecção de uma queda real e de uma troca real de linha ainda não foi observada, só simulada.
+- Com a VPN ligada, um modem desligado não entra como queda, porque o efeito é igual ao do bloqueio da VPN.
 - Se um aparelho da casa usar o servidor 17.253.10.19 da Apple, esse tráfego sai pela Vivo.

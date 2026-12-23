@@ -19,6 +19,7 @@ LINKS = [
     {"id": "vivo", "name": "Vivo", "modem": "192.168.15.1", "targets": ["8.8.8.8", "8.8.4.4"], "speed": "arquivo"},
 ]
 MODEMS = {l["modem"] for l in LINKS}
+PAUSED = "VPN ligada, medição pausada"
 # Servidor de teste da Vultr em São Paulo. O ER605 tem uma rota fixa deste IP pela Vivo.
 FILE_HOST, FILE_IP = "sao-br-ping.vultr.com", "216.238.98.118"
 FILE_URL = "https://%s/vultr.com.100MB.bin" % FILE_HOST
@@ -34,7 +35,7 @@ OUTAGE_MIN = 2         # medições ruins seguidas para contar como queda
 speed_lock = threading.Lock()
 route = {"link": None, "candidate": None, "seen": 0}  # linha por onde sai o tráfego comum
 speed_now = {l["id"]: threading.Event() for l in LINKS}
-state = {l["id"]: {"status": "aguardando", "iface": None, "testing": False, "note": None, "note_up": None} for l in LINKS}
+state = {l["id"]: {"status": "aguardando", "iface": None, "testing": False, "note": None, "note_up": None, "vpn": False} for l in LINKS}
 
 
 def db():
@@ -56,12 +57,28 @@ def run(cmd, timeout):
         return ""
 
 
+def route_iface(target, *options):
+    out = run(["/sbin/route", "-n", "get", *options, target], 5)
+    found = re.search(r"interface: (\S+)", out)
+    return found.group(1) if found else None
+
+
+def vpn_on():
+    """Verdadeiro quando o tráfego comum do Mac sai por um túnel."""
+    return (route_iface(LINKS[0]["targets"][0]) or "").startswith(("utun", "ppp", "ipsec", "tun", "tap"))
+
+
 def find_iface():
+    """Devolve (interface ligada na rede de casa ou None, VPN ligada)."""
     found = {}
     for name in run(["/sbin/ifconfig", "-l"], 5).split():
         if name.startswith("en"):
             found.setdefault(run(["/usr/sbin/ipconfig", "getoption", name, "router"], 5).strip(), name)
-    return next((found[g] for g in GATEWAYS if g in found), None)
+    names = [found[g] for g in GATEWAYS if g in found]
+    vpn = bool(names) and vpn_on()
+    if vpn:  # a VPN pode deixar uma das interfaces sem saída própria para a internet
+        names = [n for n in names if route_iface(LINKS[0]["targets"][0], "-ifscope", n) == n]
+    return (names[0] if names else None), vpn
 
 
 def ping(iface, target):
@@ -94,7 +111,7 @@ def note_route(modem):
     con.close()
 
 
-def measure(iface, link):
+def measure(iface, link, vpn=False):
     """Devolve (up, ms, perda, causa), ou um texto quando não dá para concluir nada."""
     results = [ping(iface, t) for t in link["targets"]]
     loss = sum(r[0] for r in results) / len(results)
@@ -106,6 +123,8 @@ def measure(iface, link):
         note_route(modem)
     if modem and modem != link["modem"]:
         return False, None, 100.0, "desviada"
+    if loss == 100 and not modem and (vpn or vpn_on()):
+        return PAUSED  # os pacotes nem saíram do Mac
     if loss == 100:
         return False, None, loss, "internet" if modem else "modem"
     if not modem:
@@ -192,14 +211,14 @@ def worker(link):
         if t0 - last_wall > INTERVAL * 3:
             settle = True
         last_wall = t0
-        iface = find_iface()
+        iface, st["vpn"] = find_iface()
         if iface != st["iface"]:
             settle = True
         st["iface"] = iface
         if not iface:
-            st["status"] = "sem medição"
+            st["status"] = PAUSED if st["vpn"] else "sem medição"
         else:
-            result = measure(iface, link)
+            result = measure(iface, link, st["vpn"])
             if time.time() - t0 > 60:  # o Mac dormiu no meio da medição
                 settle = True
             if settle:
@@ -213,7 +232,7 @@ def worker(link):
                 st["status"] = "no ar" if up else "fora do ar"
                 forced = speed_now[lid].is_set()
                 last = con.execute("SELECT MAX(ts) FROM speed WHERE link=?", (lid,)).fetchone()[0] or 0
-                if up and (forced or (time.time() - last >= SPEED_EVERY and time.time() >= next_try)):
+                if up and not st["vpn"] and (forced or (time.time() - last >= SPEED_EVERY and time.time() >= next_try)):
                     st["testing"] = True
                     with speed_lock:
                         down, up_speed, st["note"], st["note_up"] = speed_test(iface, link)

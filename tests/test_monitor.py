@@ -29,6 +29,8 @@ class Base(unittest.TestCase):
         con.commit()
         con.close()
         self.offline = set()  # destinos que não respondem ao ping
+        self.vpn = False      # a VPN leva o tráfego comum do Mac
+        self.blocked = set()  # interfaces sem saída própria para a internet
         self.silent = False   # nenhum modem aparece no traceroute
         self.exits = {t: VIVO["modem"] for t in VIVO["targets"] + [m.FILE_IP, m.APPLE_VIVO]}
         self.default_exit = CLARO["modem"]
@@ -43,6 +45,9 @@ class Base(unittest.TestCase):
             return "lo0 en0 en8\n"
         if tool == "ipconfig":
             return {"en0": "192.168.5.1", "en8": "192.168.0.1"}.get(cmd[2], "")
+        if tool == "route":
+            iface = cmd[cmd.index("-ifscope") + 1] if "-ifscope" in cmd else "utun9" if self.vpn else "en8"
+            return "" if iface in self.blocked else "   route to: %s\n  interface: %s\n" % (target, iface)
         if tool == "ping":
             if target in self.offline:
                 return "3 packets transmitted, 0 packets received, 100.0% packet loss\n"
@@ -59,7 +64,7 @@ class Base(unittest.TestCase):
 
 class Medicao(Base):
     def test_prefere_o_cabo_ao_wifi(self):
-        self.assertEqual(m.find_iface(), "en8")
+        self.assertEqual(m.find_iface(), ("en8", False))
 
     def test_no_ar(self):
         self.assertEqual(m.measure("en8", CLARO), (True, 20.6, 0.0, None))
@@ -80,6 +85,26 @@ class Medicao(Base):
     def test_falha_local_nao_conta_como_queda(self):
         self.offline = set(CLARO["targets"]) | {m.ROUTER}
         self.assertEqual(m.measure("en8", CLARO), "falha local")
+
+    def test_vpn_que_bloqueia_o_cabo_usa_o_wifi(self):
+        self.vpn, self.blocked = True, {"en8"}
+        self.assertEqual(m.find_iface(), ("en0", True))
+
+    def test_vpn_que_bloqueia_tudo_pausa(self):
+        self.vpn, self.blocked = True, {"en0", "en8"}
+        self.assertEqual(m.find_iface(), (None, True))
+        self.offline, self.silent = set(CLARO["targets"]), True
+        self.assertEqual(m.measure("en8", CLARO), m.PAUSED)
+        self.vpn = False  # desligou no meio da medição
+        self.assertEqual(m.measure("en8", CLARO, True), m.PAUSED)
+
+    def test_queda_com_vpn_e_modem_respondendo(self):
+        self.vpn, self.offline = True, set(VIVO["targets"])
+        self.assertEqual(m.measure("en0", VIVO, True), (False, None, 100.0, "internet"))
+
+    def test_sem_vpn_a_falta_de_rota_e_ignorada(self):
+        self.blocked = {"en0"}
+        self.assertEqual(m.find_iface(), ("en8", False))
 
     def test_caminho_incerto(self):
         self.silent = True

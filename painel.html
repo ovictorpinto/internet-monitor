@@ -44,6 +44,7 @@ function card(l,D){const c=el('div','card'),t=el('div','top');t.append(key(l),el
  const icon={'no ar':'●','fora do ar':'✕'}[l.status]||'○',s=el('span','st',`${icon} ${l.testing?'medindo velocidade':l.status}`);
  s.style.color=icon=='●'?'var(--good)':icon=='✕'?'var(--bad)':'var(--t2)';t.append(s);
  c.append(t,el('div','big',n(l.uptime,2,'%')),el('div','sub',`de uptime, medido em ${n(l.coverage,l.coverage<10?1:0)}% do período`));
+ if(l.vpn&&l.iface)c.append(el('div','sub','VPN ligada: sem teste de velocidade'));
  const d=el('dl');for(const[a,b]of[['Download médio',l.down==null&&l.note||n(l.down,0,' Mb/s')],['Upload médio',l.up==null&&l.note_up||n(l.up,0,' Mb/s')],['Latência média',n(l.ms,0,' ms')],['Perda de pacotes',n(l.loss,2,'%')]]){const x=el('div');x.append(el('dt','',a),el('dd','',b));d.append(x)}
  c.append(d);return c}
 function timeline(box,D){box.replaceChildren();if(!D.segments.length)return box.append(el('div','mut','Ainda sem registro.'));
@@ -83,7 +84,7 @@ async function load(){try{const D=await(await fetch('/api?h='+$('h').value)).jso
  chart($('spd'),D.links.map(l=>({l,p:l.speeds.map(s=>[s[0],s[1]])})),D,{gap:46800,near:1800,unit:' Mb/s',dots:$('h').value<=168,label:'Download ao longo do tempo',empty:'Ainda sem testes de velocidade.'});
  table($('out'),['Internet','Início','Duração','O que houve'],D.links.flatMap(l=>l.outages.map(o=>[o.start,l.name,when(o.start),dur(o.end-o.start),why[o.cause]||''])).sort((a,b)=>b[0]-a[0]).map(r=>r.slice(1)),'Nenhuma queda registrada no período.');
  table($('tab'),['Internet','Quando','Download','Upload'],D.links.flatMap(l=>l.speeds.map(s=>[s[0],l.name,when(s[0]),n(s[1],0,' Mb/s'),n(s[2],0,' Mb/s')])).sort((a,b)=>b[0]-a[0]).slice(0,40).map(r=>r.slice(1)),'Nenhum teste ainda.');
- $('msg').textContent='O uptime conta só o tempo em que o Mac estava acordado e na rede de casa. Falhas do próprio Mac, do Twibi ou do ER605 não contam como queda. A velocidade da Vivo usa duas rotas fixas no ER605.'}catch(e){$('msg').textContent='O monitor não está respondendo. Os números acima podem estar desatualizados.'}}
+ $('msg').textContent='O uptime conta só o tempo em que o Mac estava acordado e na rede de casa. Falhas do próprio Mac, do Twibi ou do ER605 não contam como queda. Com VPN ligada, a velocidade não é medida, e a latência só é medida se a VPN deixar. A velocidade da Vivo usa duas rotas fixas no ER605.'}catch(e){$('msg').textContent='O monitor não está respondendo. Os números acima podem estar desatualizados.'}}
 $('h').onchange=load;$('b').onclick=async()=>{$('b').disabled=true;await fetch('/testar',{method:'POST',headers:{'X-Monitor':'1'}}).catch(()=>{});setTimeout(()=>{$('b').disabled=false;load()},8000)};
 load();setInterval(load,30000);
 </script></html>
